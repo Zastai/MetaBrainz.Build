@@ -10,6 +10,10 @@ on:
     branches:
       - 'main'
 
+permissions:
+  contents: read
+  id-token: write # Required for OIDC (NuGet Login)
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,9 +49,23 @@ jobs:
       with:
         name: NuGet Packages (${{matrix.configuration}})
         path: "output/package/${{matrix.configuration}}/*.*nupkg"
-    - name: Publish (NuGet - GitHub Packages)
+    - name: "Publish: GitHub Packages"
       if: matrix.configuration == 'Release' && startsWith(github.ref, 'refs/tags/v')
-      run: "dotnet nuget push output/package/${{matrix.configuration}}/*.nupkg --skip-duplicate -s https://nuget.pkg.github.com/zastai/index.json -k ${{secrets.GITHUB_TOKEN}}"
-    - name: Publish (NuGet - nuget.org)
+      run: >
+        dotnet nuget push "output/package/${{matrix.configuration}}/*.nupkg"
+        --api-key ${{secrets.GITHUB_TOKEN}}
+        --source https://nuget.pkg.github.com/zastai/index.json
+        --skip-duplicate
+    - name: "Publish: NuGet Login"
+      id: login
       if: matrix.configuration == 'Release' && startsWith(github.ref, 'refs/tags/v')
-      run: "dotnet nuget push output/package/${{matrix.configuration}}/*.nupkg --skip-duplicate -s https://api.nuget.org/v3/index.json -k ${{secrets.NUGET_API_KEY}}"
+      uses: NuGet/login@v1
+      with:
+        user: Zastai
+    - name: "Publish: NuGet Push"
+      if: matrix.configuration == 'Release' && startsWith(github.ref, 'refs/tags/v')
+      run: >
+        dotnet nuget push "output/package/${{matrix.configuration}}/*.nupkg"
+        --api-key ${{steps.login.outputs.NUGET_API_KEY}}
+        --source https://api.nuget.org/v3/index.json
+        --skip-duplicate
